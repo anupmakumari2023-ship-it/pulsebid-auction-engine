@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseBid — Real-Time Auction Engine</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --surface: #111827;
+      --surface-2: #1a2335;
+      --border: rgba(148, 163, 184, 0.14);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #172554 0%, var(--bg) 45%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .container { max-width: 1320px; margin: 0 auto; padding: 24px 20px 64px; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 22px;
+      background: rgba(17, 24, 39, 0.82);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      margin-bottom: 24px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+      width: 42px; height: 42px; border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: grid; place-items: center; font-size: 20px; font-weight: 700;
+      box-shadow: 0 8px 24px rgba(56, 189, 248, 0.25);
+    }
+    .brand h1 { font-size: 1.2rem; font-weight: 700; letter-spacing: -0.02em; }
+    .brand p { font-size: 0.8rem; color: var(--muted); }
+
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 999px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      font-size: 0.78rem; color: var(--muted);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+    .dot.live { background: var(--green); box-shadow: 0 0 10px var(--green); }
+    .dot.closed { background: var(--red); }
+
+    input, select, button {
+      font-family: inherit; font-size: 0.86rem; color: var(--text);
+      border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); padding: 8px 12px; outline: none;
+      transition: all 0.15s ease;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+
+    button { cursor: pointer; font-weight: 600; }
+    button:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      border: none; color: #090d16;
+    }
+    .btn-ghost { background: transparent; }
+    .btn-amber { background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.4); color: #fcd34d; }
+    .btn-red { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 330px;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 1024px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      background: rgba(17, 24, 39, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .card.flash {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+    }
+    .card.winning {
+      border-color: rgba(34, 197, 94, 0.45);
+    }
+
+    .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .item-title { display: flex; gap: 10px; align-items: center; }
+    .emoji {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: var(--surface-2); display: grid; place-items: center; font-size: 20px;
+      flex-shrink: 0;
+    }
+    .item-title h2 { font-size: 1rem; line-height: 1.3; }
+    .category { font-size: 0.72rem; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
+    .desc { font-size: 0.82rem; color: var(--muted); }
+
+    .status-badge {
+      font-size: 0.7rem; font-weight: 700; padding: 4px 9px; border-radius: 999px;
+      text-transform: uppercase; letter-spacing: 0.05em; flex-shrink: 0;
+    }
+    .status-active { background: rgba(34, 197, 94, 0.15); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.35); }
+    .status-ending { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.45); }
+    .status-closed { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.25); }
+
+    .price-row {
+      display: flex; justify-content: space-between; align-items: flex-end;
+      background: var(--surface-2); border-radius: 12px; padding: 12px 14px;
+    }
+    .price-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; }
+    .price-val { font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; color: #fff; }
+    .leader { font-size: 0.82rem; text-align: right; }
+    .leader strong { color: var(--accent); }
+    .leader.you strong { color: var(--green); }
+
+    .timer-wrap { display: flex; flex-direction: column; gap: 6px; }
+    .timer-meta { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--muted); }
+    .timer-clock { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; color: var(--text); }
+    .timer-clock.urgent { color: var(--amber); }
+    .progress-track { width: 100%; height: 6px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--accent), var(--green)); transition: width 0.15s linear; }
+    .progress-fill.urgent { background: linear-gradient(90deg, var(--red), var(--amber)); }
+
+    .bid-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .custom-bid { display: flex; gap: 8px; }
+    .custom-bid input { flex: 1; min-width: 0; }
+
+    .card-tools { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+    .mini-feed {
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 112px;
+      overflow-y: auto;
+    }
+    .mini-feed-item {
+      display: flex; justify-content: space-between;
+      font-size: 0.76rem; color: var(--muted);
+    }
+    .mini-feed-item span:first-child { color: var(--text); font-weight: 500; }
+
+    .sidebar {
+      background: rgba(17, 24, 39, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      position: sticky;
+      top: 20px;
+    }
+    .sidebar h3 { font-size: 0.95rem; margin-bottom: 12px; display: flex; justify-content: space-between; }
+    .event-log {
+      display: flex; flex-direction: column; gap: 8px;
+      max-height: 560px; overflow-y: auto;
+    }
+    .log-entry {
+      font-size: 0.78rem; padding: 9px 11px; border-radius: 10px;
+      background: var(--surface-2); border-left: 3px solid var(--accent);
+    }
+    .log-entry.outbid { border-left-color: var(--red); background: rgba(239, 68, 68, 0.1); }
+    .log-entry.closed { border-left-color: var(--amber); }
+    .log-entry.win { border-left-color: var(--green); }
+    .log-time { font-size: 0.68rem; color: var(--muted); margin-top: 2px; }
+
+    .toasts {
+      position: fixed; bottom: 20px; right: 20px;
+      display: flex; flex-direction: column; gap: 10px; z-index: 50;
+      max-width: 360px;
+    }
+    .toast {
+      padding: 12px 16px; border-radius: 12px;
+      background: #1e293b; border: 1px solid var(--accent);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      font-size: 0.85rem; animation: slideIn 0.2s ease;
+    }
+    .toast.outbid { border-color: var(--red); background: #2b1419; }
+    .toast.success { border-color: var(--green); background: #0f291e; }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72);
+      display: none; place-items: center; z-index: 60; padding: 20px;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal {
+      width: 100%; max-width: 440px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 16px; padding: 22px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: var(--muted); }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="brand-icon">⚡</div>
+        <div>
+          <h1>PulseBid Live Auction Engine</h1>
+          <p>FastAPI + WebSockets + Atomic Lua/Locks + Async Persistence</p>
+        </div>
+      </div>
+
+      <div class="controls">
+        <span class="pill">
+          <span id="wsDot" class="dot"></span>
+          <span id="wsStatus">Connecting...</span>
+        </span>
+        <span class="pill" id="backendPill">Backend: ...</span>
+
+        <label class="pill" style="gap: 8px;">
+          Bidder:
+          <select id="bidderSelect">
+            <option value="Alice">Alice</option>
+            <option value="Bob">Bob</option>
+            <option value="Charlie">Charlie</option>
+            <option value="Satoshi">Satoshi</option>
+          </select>
+        </label>
+        <input id="customBidder" type="text" placeholder="Custom handle..." style="width: 135px;" />
+        <button class="btn-primary" id="openCreateModalBtn">+ New Auction</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <main class="grid" id="auctionGrid"></main>
+
+      <aside class="sidebar">
+        <h3>
+          <span>Live Event Stream</span>
+          <button class="btn-ghost" style="padding: 2px 8px; font-size: 0.72rem;" onclick="clearFeed()">Clear</button>
+        </h3>
+        <div class="event-log" id="eventLog"></div>
+      </aside>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+
+  <div class="modal-backdrop" id="createModal">
+    <form class="modal" id="createForm">
+      <h3>Launch New Live Auction</h3>
+      <div class="field">
+        Title
+        <input name="title" required placeholder="e.g. Custom Mechanical Keyboard" value="Limited Edition Mechanical Keyboard" />
+      </div>
+      <div class="field">
+        Description
+        <input name="description" placeholder="Short item details" value="Gasket-mounted aluminum kit with custom switches." />
+      </div>
+      <div class="field-row">
+        <div class="field">
+          Start Price ($)
+          <input name="starting_dollars" type="number" min="1" step="1" value="250" required />
+        </div>
+        <div class="field">
+          Min Increment ($)
+          <input name="increment_dollars" type="number" min="1" step="1" value="10" required />
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          Duration (seconds)
+          <input name="duration_seconds" type="number" min="10" max="86400" value="60" required />
+        </div>
+        <div class="field">
+          Emoji Icon
+          <input name="image_emoji" value="⌨️" maxlength="4" />
+        </div>
+      </div>
+      <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem; color:var(--muted);">
+        <input type="checkbox" name="anti_snipe" checked style="width:auto;" />
+        Enable Anti-Sniping (+15s if bid in last 10s)
+      </label>
+      <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:6px;">
+        <button type="button" class="btn-ghost" id="closeCreateModalBtn">Cancel</button>
+        <button type="submit" class="btn-primary">Start Live Auction</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    const state = {
+      auctions: new Map(),
+      serverOffsetMs: 0,
+      ws: null,
+      flashTimers: new Map(),
+    };
+
+    const $grid = document.getElementById("auctionGrid");
+    const $eventLog = document.getElementById("eventLog");
+    const $toasts = document.getElementById("toasts");
+    const $wsDot = document.getElementById("wsDot");
+    const $wsStatus = document.getElementById("wsStatus");
+    const $backendPill = document.getElementById("backendPill");
+    const $bidderSelect = document.getElementById("bidderSelect");
+    const $customBidder = document.getElementById("customBidder");
+
+    function getCurrentBidder() {
+      const custom = $customBidder.value.trim();
+      return custom || $bidderSelect.value;
+    }
+
+    function fmtMoney(cents) {
+      return "$" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    }
+
+    function fmtCountdown(msLeft) {
+      if (msLeft <= 0) return "00:00.0";
+      const totalSecs = Math.floor(msLeft / 1000);
+      const mins = Math.floor(totalSecs / 60);
+      const secs = totalSecs % 60;
+      const tenths = Math.floor((msLeft % 1000) / 100);
+      return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}.${tenths}`;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text ?? "";
+      return div.innerHTML;
+    }
+
+    function showToast(msg, variant = "info") {
+      const el = document.createElement("div");
+      el.className = `toast ${variant}`;
+      el.textContent = msg;
+      $toasts.appendChild(el);
+      setTimeout(() => el.remove(), 4200);
+    }
+
+    function pushLog(msg, variant = "") {
+      const el = document.createElement("div");
+      el.className = `log-entry ${variant}`;
+      const time = new Date().toLocaleTimeString();
+      el.innerHTML = `<div>${escapeHtml(msg)}</div><div class="log-time">${time}</div>`;
+      $eventLog.prepend(el);
+      while ($eventLog.children.length > 40) {
+        $eventLog.lastElementChild.remove();
+      }
+    }
+
+    function clearFeed() {
+      $eventLog.innerHTML = "";
+    }
+
+    function syncClock(serverTimeMs) {
+      if (typeof serverTimeMs === "number") {
+        state.serverOffsetMs = serverTimeMs - Date.now();
+      }
+    }
+
+    function serverNowMs() {
+      return Date.now() + state.serverOffsetMs;
+    }
+
+    function flashCard(auctionId) {
+      const card = document.getElementById(`card-${auctionId}`);
+      if (!card) return;
+      card.classList.add("flash");
+      clearTimeout(state.flashTimers.get(auctionId));
+      state.flashTimers.set(auctionId, setTimeout(() => card.classList.remove("flash"), 450));
+    }
+
+    function renderAll() {
+      const list = Array.from(state.auctions.values()).sort((a, b) => {
+        if (a.status !== b.status) return a.status === "active" ? -1 : 1;
+        return new Date(a.ends_at) - new Date(b.ends_at);
+      });
+
+      const me = getCurrentBidder();
+      $grid.innerHTML = list.map((a) => {
+        const endsMs = new Date(a.ends_at).getTime();
+        const startsMs = new Date(a.starts_at).getTime();
+        const leftMs = Math.max(0, endsMs - serverNowMs());
+        const totalMs = Math.max(1000, endsMs - startsMs);
+        const pct = a.status === "active" ? Math.min(100, Math.max(0, (leftMs / totalMs) * 100)) : 0;
+        const urgent = a.status === "active" && leftMs <= 10000;
+        const isWinner = a.highest_bidder_id && a.highest_bidder_id === me;
+        const nextMin = a.bid_count === 0 ? a.current_price_cents : a.current_price_cents + a.min_increment_cents;
+
+        const statusClass = a.status !== "active" ? "status-closed" : (urgent ? "status-ending" : "status-active");
+        const statusText = a.status !== "active" ? "Closed" : (urgent ? "Ending Soon" : "Live");
+
+        const recentHtml = (a.recent_bids || []).slice(0, 5).map((b) => `
+          <div class="mini-feed-item">
+            <span>${escapeHtml(b.bidder_id)}</span>
+            <span>${fmtMoney(b.amount_cents)}</span>
+          </div>
+        `).join("") || `<div class="mini-feed-item"><span>No bids yet</span><span>Be first!</span></div>`;
+
+        return `
+          <article class="card ${isWinner ? "winning" : ""}" id="card-${a.id}">
+            <div class="card-head">
+              <div class="item-title">
+                <div class="emoji">${escapeHtml(a.image_emoji)}</div>
+                <div>
+                  <div class="category">${escapeHtml(a.category)}</div>
+                  <h2>${escapeHtml(a.title)}</h2>
+                </div>
+              </div>
+              <span class="status-badge ${statusClass}" id="status-${a.id}">${statusText}</span>
+            </div>
+
+            <p class="desc">${escapeHtml(a.description)}</p>
+
+            <div class="price-row">
+              <div>
+                <div class="price-label">${a.bid_count === 0 ? "Starting Price" : "Current Highest Bid"}</div>
+                <div class="price-val">${fmtMoney(a.current_price_cents)}</div>
+              </div>
+              <div class="leader ${isWinner ? "you" : ""}">
+                <div>${a.bid_count} bid${a.bid_count === 1 ? "" : "s"}</div>
+                <div>Leader: <strong>${a.highest_bidder_id ? (isWinner ? "👑 " + escapeHtml(a.highest_bidder_id) : escapeHtml(a.highest_bidder_id)) : "—"}</strong></div>
+              </div>
+            </div>
+
+            <div class="timer-wrap">
+              <div class="timer-meta">
+                <span>${a.anti_snipe_enabled ? `Anti-snipe ON (${a.extension_count} ext)` : "Standard timer"}</span>
+                <span class="timer-clock ${urgent ? "urgent" : ""}" id="clock-${a.id}">${a.status === "active" ? fmtCountdown(leftMs) : "ENDED"}</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill ${urgent ? "urgent" : ""}" id="bar-${a.id}" style="width:${pct}%"></div>
+              </div>
+            </div>
+
+            <div class="bid-actions">
+              <button class="btn-primary" ${a.status !== "active" ? "disabled" : ""} onclick="submitBid('${a.id}', ${nextMin})">
+                Bid ${fmtMoney(nextMin)}
+              </button>
+              <button ${a.status !== "active" ? "disabled" : ""} onclick="submitBid('${a.id}', ${nextMin + 5000})">
+                +$50
+              </button>
+              <button ${a.status !== "active" ? "disabled" : ""} onclick="submitBid('${a.id}', ${nextMin + 10000})">
+                +$100
+              </button>
+            </div>
+
+            <div class="custom-bid">
+              <input id="input-${a.id}" type="number" min="1" step="1" placeholder="Custom $ (${Math.ceil(nextMin / 100)}+)" ${a.status !== "active" ? "disabled" : ""} />
+              <button ${a.status !== "active" ? "disabled" : ""} onclick="submitCustomBid('${a.id}')">Place</button>
+            </div>
+
+            <div class="card-tools">
+              <button class="btn-amber" style="flex:1;" ${a.status !== "active" ? "disabled" : ""} onclick="triggerBotWar('${a.id}')">
+                🤖 Simulate Bot War
+              </button>
+              <button class="btn-red" ${a.status !== "active" ? "disabled" : ""} onclick="forceClose('${a.id}')">
+                Close
+              </button>
+            </div>
+
+            <div class="mini-feed">${recentHtml}</div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function tickCountdowns() {
+      const now = serverNowMs();
+      for (const a of state.auctions.values()) {
+        if (a.status !== "active") continue;
+        const endsMs = new Date(a.ends_at).getTime();
+        const startsMs = new Date(a.starts_at).getTime();
+        const leftMs = Math.max(0, endsMs - now);
+        const totalMs = Math.max(1000, endsMs - startsMs);
+        const pct = Math.min(100, Math.max(0, (leftMs / totalMs) * 100));
+        const urgent = leftMs <= 10000;
+
+        const clock = document.getElementById(`clock-${a.id}`);
+        const bar = document.getElementById(`bar-${a.id}`);
+        const badge = document.getElementById(`status-${a.id}`);
+        if (clock) {
+          clock.textContent = fmtCountdown(leftMs);
+          clock.classList.toggle("urgent", urgent);
+        }
+        if (bar) {
+          bar.style.width = `${pct}%`;
+          bar.classList.toggle("urgent", urgent);
+        }
+        if (badge && urgent) {
+          badge.className = "status-badge status-ending";
+          badge.textContent = "Ending Soon";
+        }
+      }
+    }
+
+    async function submitBid(auctionId, amountCents) {
+      const bidderId = getCurrentBidder();
+      const idemKey = `${bidderId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const res = await fetch(`/api/auctions/${auctionId}/bids`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          bidder_id: bidderId,
+          amount_cents: amountCents,
+          idempotency_key: idemKey,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.accepted) {
+        showToast(`Bid rejected: ${data.reason || data.detail || "error"}`, "outbid");
+      }
+    }
+
+    function submitCustomBid(auctionId) {
+      const inp = document.getElementById(`input-${auctionId}`);
+      const dollars = Number(inp.value);
+      if (!dollars || dollars <= 0) {
+        showToast("Enter a valid dollar amount", "outbid");
+        return;
+      }
+      submitBid(auctionId, Math.round(dollars * 100));
+      inp.value = "";
+    }
+
+    async function triggerBotWar(auctionId) {
+      const res = await fetch(`/api/auctions/${auctionId}/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ num_bots: 6, rounds: 10, delay_ms: 400 }),
+      });
+      if (res.ok) {
+        showToast("Bot War launched! Watch concurrent bids race.", "success");
+      }
+    }
+
+    async function forceClose(auctionId) {
+      await fetch(`/api/auctions/${auctionId}/close`, { method: "POST" });
+    }
+
+    function handleWsMessage(msg) {
+      syncClock(msg.server_time_ms);
+
+      if (msg.type === "snapshot") {
+        state.auctions.clear();
+        for (const a of msg.auctions || []) {
+          state.auctions.set(a.id, a);
+        }
+        renderAll();
+        pushLog(`Synced ${state.auctions.size} auctions via WebSocket`);
+        return;
+      }
+
+      if (msg.type === "auction_created" && msg.auction) {
+        state.auctions.set(msg.auction.id, msg.auction);
+        renderAll();
+        pushLog(`New auction live: ${msg.auction.title}`, "win");
+        return;
+      }
+
+      if (msg.type === "bid_placed") {
+        const a = state.auctions.get(msg.auction_id);
+        if (!a) return;
+
+        a.current_price_cents = msg.current_price_cents;
+        a.highest_bidder_id = msg.highest_bidder_id;
+        a.bid_count = msg.bid_count;
+        a.ends_at = new Date(msg.ends_at_ms).toISOString();
+        if (msg.extended) a.extension_count = (a.extension_count || 0) + 1;
+        a.recent_bids = [msg.bid, ...(a.recent_bids || [])].slice(0, 12);
+
+        renderAll();
+        flashCard(a.id);
+
+        const me = getCurrentBidder();
+        if (msg.outbid_user_id && msg.outbid_user_id === me && msg.highest_bidder_id !== me) {
+          showToast(`⚡ OUTBID! ${msg.highest_bidder_id} topped your bid on "${a.title}" (${fmtMoney(msg.current_price_cents)})`, "outbid");
+          pushLog(`OUTBID by ${msg.highest_bidder_id} on ${a.title} @ ${fmtMoney(msg.current_price_cents)}`, "outbid");
+        } else {
+          pushLog(`${msg.highest_bidder_id} bid ${fmtMoney(msg.current_price_cents)} on ${a.title}${msg.extended ? " (+15s Anti-Snipe!)" : ""}`);
+        }
+        return;
+      }
+
+      if (msg.type === "auction_closed") {
+        const a = state.auctions.get(msg.auction_id);
+        if (!a) return;
+        a.status = "closed";
+        a.closed_at = msg.closed_at;
+        renderAll();
+
+        const winnerText = msg.winner_id ? `${msg.winner_id} won @ ${fmtMoney(msg.final_price_cents)}` : "No bids placed";
+        pushLog(`Auction closed: ${a.title} — ${winnerText}`, "closed");
+        if (msg.winner_id === getCurrentBidder()) {
+          showToast(`🏆 You won "${a.title}" for ${fmtMoney(msg.final_price_cents)}!`, "success");
+        }
+      }
+    }
+
+    function connectWs() {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${proto}//${location.host}/ws/auctions`);
+      state.ws = ws;
+
+      ws.onopen = () => {
+        $wsDot.className = "dot live";
+        $wsStatus.textContent = "WS Live";
+      };
+
+      ws.onmessage = (ev) => {
+        try {
+          handleWsMessage(JSON.parse(ev.data));
+        } catch (err) {
+          console.error(err);
+        }
+      };
+
+      ws.onclose = () => {
+        $wsDot.className = "dot closed";
+        $wsStatus.textContent = "Reconnecting...";
+        setTimeout(connectWs, 1200);
+      };
+    }
+
+    async function loadHealth() {
+      const res = await fetch("/health");
+      if (res.ok) {
+        const h = await res.json();
+        syncClock(h.server_time_ms);
+        $backendPill.textContent = `Coordinator: ${h.backend}`;
+      }
+    }
+
+    // Modal & bidder controls
+    const $modal = document.getElementById("createModal");
+    document.getElementById("openCreateModalBtn").onclick = () => $modal.classList.add("open");
+    document.getElementById("closeCreateModalBtn").onclick = () => $modal.classList.remove("open");
+    $bidderSelect.onchange = () => renderAll();
+    $customBidder.oninput = () => renderAll();
+
+    document.getElementById("createForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = {
+        title: fd.get("title"),
+        description: fd.get("description"),
+        category: "Flash Drop",
+        image_emoji: fd.get("image_emoji") || "⚡",
+        starting_price_cents: Math.round(Number(fd.get("starting_dollars")) * 100),
+        min_increment_cents: Math.round(Number(fd.get("increment_dollars")) * 100),
+        duration_seconds: Number(fd.get("duration_seconds")),
+        anti_snipe_enabled: fd.get("anti_snipe") === "on",
+      };
+      const res = await fetch("/api/auctions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        $modal.classList.remove("open");
+        showToast("New live auction started!", "success");
+      }
+    };
+
+    loadHealth();
+    connectWs();
+    setInterval(tickCountdowns, 100);
+    setInterval(() => {
+      if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+        state.ws.send("ping");
+      }
+    }, 15000);
+  </script>
+</body>
+</html>

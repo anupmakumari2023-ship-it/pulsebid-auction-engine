@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pulsebid
+      POSTGRES_PASSWORD: pulsebid_secret
+      POSTGRES_DB: pulsebid
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pulsebid"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api-1:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      COORDINATOR_BACKEND: redis
+      DATABASE_URL: postgresql+asyncpg://pulsebid:pulsebid_secret@postgres:5432/pulsebid
+      REDIS_URL: redis://redis:6379/0
+      INSTANCE_ID: api-1
+      SEED_DEMO_AUCTIONS: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  api-2:
+    build: .
+    ports:
+      - "8001:8000"
+    environment:
+      COORDINATOR_BACKEND: redis
+      DATABASE_URL: postgresql+asyncpg://pulsebid:pulsebid_secret@postgres:5432/pulsebid
+      REDIS_URL: redis://redis:6379/0
+      INSTANCE_ID: api-2
+      SEED_DEMO_AUCTIONS: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:
