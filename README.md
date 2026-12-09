@@ -1,5 +1,7 @@
 # ⚡ PulseBid — Real-Time Distributed Bidding & Auction Engine
 
+[![CI](https://github.com/kanupma93-sketch/pulsebid-auction-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/kanupma93-sketch/pulsebid-auction-engine/actions/workflows/ci.yml)
+
 A production-style real-time auction & flash-sale engine built with **FastAPI**, **WebSockets**, **Redis (Lua atomic scripts + Pub/Sub)**, **PostgreSQL (async SQLAlchemy + asyncpg)**, and **Docker**.
 
 Includes an interactive live dark-mode bidding arena with millisecond countdowns, instant **"You were outbid!"** alerts, anti-sniping timer extensions, and a one-click **Concurrent Bot War** simulator.
@@ -67,8 +69,22 @@ Open `http://localhost:8000` in one browser tab and `http://localhost:8001` in a
 
 ---
 
-## Run Tests
+## Run Tests & Concurrency Benchmark
 
 ```bash
 pytest -v
+python scripts/benchmark.py
+```
+
+### Sample Benchmark (`scripts/benchmark.py`)
+Running 20 escalating bid rounds with 15 simultaneous bidders per round (`300` concurrent requests via `httpx.AsyncClient` ASGI transport, `memory` coordinator + SQLite `aiosqlite`):
+- **Accepted bids:** `20` (strictly 1 winner per round, `0` race-condition double-accepts)
+- **Rejected bids:** `280`
+- **Errors:** `0`
+- **Throughput:** `627.5 req/s` (`0.478s` total)
+- **Latency:** `p50 = 1.00 ms`, `p95 = 22.69 ms`, `p99 = 24.68 ms`
+
+You can also benchmark a running server (including Docker + Redis + Postgres):
+```bash
+python scripts/benchmark.py --url http://127.0.0.1:8000 --rounds 25 --concurrency 20
 ```
