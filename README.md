@@ -1,14 +1,27 @@
 # ⚡ PulseBid — Real-Time Distributed Bidding & Auction Engine
 
-[![CI](https://github.com/kanupma93-sketch/pulsebid-auction-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/kanupma93-sketch/pulsebid-auction-engine/actions/workflows/ci.yml)
+[![CI](https://github.com/anupmakumari2023-ship-it/pulsebid-auction-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/anupmakumari2023-ship-it/pulsebid-auction-engine/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/Python-3.9+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Redis](https://img.shields.io/badge/Redis-Lua_%2B_Pub%2FSub-DC382D?logo=redis&logoColor=white)](https://redis.io/)
+[![Tests](https://img.shields.io/badge/Tests-6_Passed_Local_%7C_7_in_CI-success)](#-run-tests--concurrency-benchmark)
 
-A production-style real-time auction & flash-sale engine built with **FastAPI**, **WebSockets**, **Redis (Lua atomic scripts + Pub/Sub)**, **PostgreSQL (async SQLAlchemy + asyncpg)**, and **Docker**.
-
-Includes an interactive live dark-mode bidding arena with millisecond countdowns, instant **"You were outbid!"** alerts, anti-sniping timer extensions, and a one-click **Concurrent Bot War** simulator.
+A production-style real-time auction and flash-sale backend built with **FastAPI**, **WebSockets**, **Redis (atomic Lua scripts + Pub/Sub)**, **PostgreSQL (async SQLAlchemy + `asyncpg`)**, and **Docker Compose**. Includes a live interactive bidding arena with millisecond countdowns, instant **"You were outbid!"** alerts, anti-sniping timer extensions, and a one-click **Concurrent Bot War** simulator.
 
 ---
 
-## Architecture
+## 🎯 Problem Statement & Objectives
+
+- **Problem Statement:** Naive check-then-write database transactions break under concurrent flash-sale bidding, causing race conditions, double-accepted bids, stale UI prices across API replicas, and duplicate charges on network retries.
+- **Objectives:**
+  1. Guarantee **zero race conditions** via atomic Redis Lua evaluation (`PLACE_BID_LUA`, `CLOSE_AUCTION_LUA`).
+  2. Scale real-time WebSocket updates horizontally across multiple FastAPI instances via Redis Pub/Sub (`auction:*:events`).
+  3. Prevent last-second sniping and duplicate retry submissions via anti-sniping deadline extensions and idempotency keys.
+  4. Provide a zero-Docker local fallback (`asyncio.Lock` + SQLite `aiosqlite`) so reviewers can run and benchmark immediately.
+
+---
+
+## 🏗️ Architecture
 
 ```mermaid
 flowchart LR
@@ -25,66 +38,86 @@ flowchart LR
 ```
 
 ### Key Engineering Highlights
-1. **Zero Race Conditions via Redis Lua Scripts (`app/services/coordinator.py`)**
-   - `PLACE_BID_LUA` atomically checks auction status, expiry timestamp, self-outbid prevention, minimum bid increment, and idempotency keys inside a single Redis execution step.
-   - If 50 concurrent users click "Bid" at the exact same millisecond, strictly **1** wins and **49** receive an immediate `bid_too_low` rejection.
-2. **Horizontal WebSocket Scaling via Redis Pub/Sub (`app/services/ws_manager.py`)**
-   - Every FastAPI replica subscribes to `auction:*:events`. A bid submitted to `api-1` is immediately broadcast to WebSocket clients connected to `api-2`.
-3. **Anti-Sniping Protection**
-   - Bids placed within the final 10 seconds automatically extend the auction deadline by 15 seconds (`ends_at_ms`), updating the Redis sorted set (`auction:active_ends`) atomically.
-4. **Automatic Auction Closer (`app/services/auction_closer.py`)**
-   - Background worker polls due auctions and executes `CLOSE_AUCTION_LUA` so only one replica ever settles and broadcasts `auction_closed`.
-5. **Idempotency Keys**
-   - Prevents duplicate bid charges/records on client network retries.
+1. **Zero Race Conditions (`app/services/coordinator.py`):** `PLACE_BID_LUA` atomically verifies auction status, expiry timestamp, self-outbid prevention, minimum increment, and idempotency keys inside a single Redis step.
+2. **Horizontal WebSocket Fan-Out (`app/services/ws_manager.py`):** Subscribes each FastAPI replica to `auction:*:events` so bids on `api-1` broadcast instantly to clients on `api-2`.
+3. **Anti-Sniping Protection:** Bids placed within the final 10 seconds automatically extend `ends_at_ms` by 15 seconds in Redis sorted set `auction:active_ends`.
+4. **Automatic Auction Closer (`app/services/auction_closer.py`):** Background worker settles expired auctions atomically via `CLOSE_AUCTION_LUA`.
 
 ---
 
-## Quick Start (Local Demo — No Docker Required)
+## 📂 Folder Structure
 
-By default (`.env.example`), the app uses an in-process `asyncio.Lock` coordinator with the exact same atomic semantics plus SQLite (`aiosqlite`), so you can run and see the live UI immediately:
+```text
+pulsebid-auction-engine/
+├── .github/workflows/ci.yml   # GitHub Actions CI (Ruff + Pytest + Redis 7 service)
+├── app/
+│   ├── services/              # Redis/memory coordinators, WebSocket manager, closer
+│   └── main.py                # FastAPI routes, WebSockets & embedded UI
+├── scripts/
+│   └── benchmark.py           # Async concurrency & tail-latency benchmark
+├── tests/
+│   ├── test_auction_engine.py # Unit & WebSocket integration tests
+│   └── test_redis_coordinator.py
+├── Dockerfile
+├── docker-compose.yml         # 2x FastAPI + Redis 7 + PostgreSQL 16
+├── pyproject.toml
+└── requirements.txt
+```
 
+---
+
+## 🛠️ Installation & Quick Start
+
+### Option 1: Local Demo (No Docker Required)
 ```bash
+git clone https://github.com/anupmakumari2023-ship-it/pulsebid-auction-engine.git
+cd pulsebid-auction-engine
+
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-
 uvicorn app.main:app --reload
 ```
+Open **http://127.0.0.1:8000** in two tabs (`Alice` vs `Bob`) or click **Simulate Bot War**.
 
-Open **http://127.0.0.1:8000** in two browser tabs, switch the bidder handle (e.g., `Alice` vs `Bob`), or click **Simulate Bot War** to watch concurrent bids battle in real time!
-
----
-
-## Full Distributed Stack (Docker Compose: 2x FastAPI + Redis 7 + PostgreSQL 16)
-
+### Option 2: Full Distributed Stack (Docker Compose)
 ```bash
 docker compose up --build
 ```
-
-- **API Replica 1:** http://localhost:8000
-- **API Replica 2:** http://localhost:8001
-- **Swagger / OpenAPI Docs:** http://localhost:8000/docs
-
-Open `http://localhost:8000` in one browser tab and `http://localhost:8001` in another—place a bid on Replica 1 and watch it appear live via Redis Pub/Sub on Replica 2.
+- **API Replica 1:** `http://localhost:8000`
+- **API Replica 2:** `http://localhost:8001`
+- **OpenAPI / Swagger Docs:** `http://localhost:8000/docs`
 
 ---
 
-## Run Tests & Concurrency Benchmark
+## 🧪 Run Tests & Concurrency Benchmark
 
 ```bash
 pytest -v
 python scripts/benchmark.py
 ```
 
-### Sample Benchmark (`scripts/benchmark.py`)
-Running 20 escalating bid rounds with 15 simultaneous bidders per round (`300` concurrent requests via `httpx.AsyncClient` ASGI transport, `memory` coordinator + SQLite `aiosqlite`):
-- **Accepted bids:** `20` (strictly 1 winner per round, `0` race-condition double-accepts)
-- **Rejected bids:** `280`
-- **Errors:** `0`
-- **Throughput:** `627.5 req/s` (`0.478s` total)
-- **Latency:** `p50 = 1.00 ms`, `p95 = 22.69 ms`, `p99 = 24.68 ms`
+### Verified Local Results
+- **Pytest (`tests/`):** `6 passed, 1 skipped` locally (`test_redis_coordinator.py` runs in CI against live `redis:7-alpine`).
+- **Concurrency Benchmark (`scripts/benchmark.py` — 20 escalating rounds × 15 simultaneous bidders = 300 concurrent requests):**
+  - **Accepted bids:** `20` (strictly `1` winner per round, `0` race-condition double-accepts)
+  - **Rejected bids:** `280` | **Errors:** `0`
+  - **Measured Throughput:** `582.8 req/s` (`0.515s` elapsed)
+  - **Measured Latency:** `p50 = 1.02 ms`, `p95 = 23.05 ms`, `p99 = 27.24 ms`
 
-You can also benchmark a running server (including Docker + Redis + Postgres):
-```bash
-python scripts/benchmark.py --url http://127.0.0.1:8000 --rounds 25 --concurrency 20
-```
+---
+
+## ⚠️ Known Limitations & Future Improvements
+
+- **Single-Region Redis:** Distributed consensus assumes a primary Redis instance; Redis Sentinel/Cluster failover would strengthen high availability.
+- **Future Scope:** JWT bidder authentication, payment-intent pre-authorization holds, and Prometheus/Grafana latency dashboards.
+
+---
+
+## 👩‍💻 Author & Contact
+
+**Anupma Kumari**  
+*B.Tech in Computer Science and Business Systems, Vellore Institute of Technology (VIT)*  
+- **GitHub:** [@anupmakumari2023-ship-it](https://github.com/anupmakumari2023-ship-it)
+- **Email:** [kanupma93@gmail.com](mailto:kanupma93@gmail.com)
+- **Academic Email:** [anupma.kumari2023@vitstudent.ac.in](mailto:anupma.kumari2023@vitstudent.ac.in)
